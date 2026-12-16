@@ -1,0 +1,104 @@
+name: seal-build
+
+# Upstream netty 4.1.39.Final ships no GitHub Actions CI; its CI ran
+# docker/docker-compose.yaml (CentOS + JDK 1.8 via jabba,
+# `./mvnw clean install -Dio.netty.testsuite.badHost=netty.io`, plus a -Pleak run).
+# This workflow mirrors that build for netty-codec-http and the modules it is built on.
+
+on:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "Surefire -Dtest selector; empty runs the full suite"
+        required: false
+        default: ""
+
+env:
+  # Static gates only (style, pom formatting, API signature and API-compat checks); tests are unaffected.
+  GATE_SKIPS: -Dcheckstyle.skip=true -Dxml.skip=true -Danimal.sniffer.skip=true -Dforbiddenapis.skip=true -DskipJapicmp=true
+  MVN: ./mvnw -B -e -V
+
+jobs:
+  codec-http:
+    name: build + test netty-codec-http (JDK 8, -Pleak)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 8 (zulu 8u222, the JDK 1.8 upstream CI used in 2019)
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "8.0.222"
+          cache: maven
+      - name: Cache Maven wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Install parent pom, dev-tools and codec-http dependencies
+        run: |
+          $MVN install -pl dev-tools -am -DskipTests $GATE_SKIPS
+          $MVN install -pl codec-http -am -DskipTests $GATE_SKIPS
+      - name: Test netty-codec-http with paranoid leak detection
+        env:
+          TEST_FILTER: ${{ inputs.test-filter }}
+        run: |
+          set -o pipefail
+          FILTER_ARGS=""
+          if [ -n "$TEST_FILTER" ]; then
+            FILTER_ARGS="-Dtest=$TEST_FILTER -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false"
+          fi
+          $MVN -Pleak clean install -pl codec-http -Dio.netty.testsuite.badHost=netty.io $GATE_SKIPS $FILTER_ARGS 2>&1 | tee "$RUNNER_TEMP/build-leak.output"
+          if grep -q 'LEAK:' "$RUNNER_TEMP/build-leak.output" || grep -rqs 'LEAK:' codec-http/target/surefire-reports; then
+            echo "Leak detected, please inspect build log"
+            exit 1
+          fi
+          echo "No Leak detected"
+      - name: Upload netty-codec-http jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: netty-codec-http
+          path: codec-http/target/netty-codec-http-4.1.39.Final.jar
+          if-no-files-found: error
+      - name: Test report (counts and skipped tests with reasons)
+        if: always()
+        run: python3 .github/workflows/seal-test-report.py codec-http
+
+  dependency-modules:
+    name: test common/buffer/transport/codec/handler/codec-http2 (JDK 8, boringssl-static)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Upstream's test-boringssl-static flavor: the statically linked tcnative needs no system
+      # OpenSSL 1.0.x, so the OpenSsl* handler suites run instead of skipping.
+      TCNATIVE: -Dtcnative.artifactId=netty-tcnative-boringssl-static
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 8 (zulu 8u222, the JDK 1.8 upstream CI used in 2019)
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "8.0.222"
+          cache: maven
+      - name: Cache Maven wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Install parent pom, dev-tools and module dependencies
+        run: |
+          $MVN install -pl dev-tools -am -DskipTests $GATE_SKIPS
+          $MVN install -pl codec-http2 -am -DskipTests $GATE_SKIPS $TCNATIVE
+      - name: Test common, buffer, transport, codec, handler, codec-http2
+        env:
+          TEST_FILTER: ${{ inputs.test-filter }}
+        run: |
+          FILTER_ARGS=""
+          if [ -n "$TEST_FILTER" ]; then
+            FILTER_ARGS="-Dtest=$TEST_FILTER -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false"
+          fi
+          $MVN install -pl common,buffer,transport,codec,handler,codec-http2 -Dio.netty.testsuite.badHost=netty.io $GATE_SKIPS $TCNATIVE $FILTER_ARGS
+      - name: Test report (counts and skipped tests with reasons)
+        if: always()
+        run: python3 .github/workflows/seal-test-report.py common buffer transport codec handler codec-http2
