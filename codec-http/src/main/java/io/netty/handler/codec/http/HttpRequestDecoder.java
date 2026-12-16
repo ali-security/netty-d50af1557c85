@@ -81,6 +81,16 @@ public class HttpRequestDecoder extends HttpObjectDecoder {
         super(maxInitialLineLength, maxHeaderSize, maxChunkSize, true, validateHeaders, initialBufferSize);
     }
 
+    /**
+     * Creates a new instance with the default
+     * {@code maxInitialLineLength (4096)}, {@code maxHeaderSize (8192)}, and
+     * {@code maxChunkSize (8192)}, overriding the process-wide
+     * {@value HttpObjectDecoder#PROP_DEFAULT_STRICT_LINE_PARSING} setting for this decoder.
+     */
+    HttpRequestDecoder(boolean strictLineParsing) {
+        super(strictLineParsing, 4096, 8192, 8192, true, true, 128);
+    }
+
     @Override
     protected HttpMessage createMessage(String[] initialLine) throws Exception {
         return new DefaultHttpRequest(
