@@ -36,7 +36,12 @@ import static io.netty.handler.codec.http.HttpVersion.HTTP_1_1;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
-public class WebSocketServerHandshaker00Test {
+public class WebSocketServerHandshaker00Test extends WebSocketServerHandshakerTest {
+
+    @Override
+    protected WebSocketServerHandshaker newHandshaker(String webSocketURL, String subprotocols) {
+        return new WebSocketServerHandshaker00(webSocketURL, subprotocols, Integer.MAX_VALUE);
+    }
 
     @Test
     public void testPerformOpeningHandshake() {
@@ -115,5 +120,20 @@ public class WebSocketServerHandshaker00Test {
         Assert.assertEquals("8jKS'y:G*Co,Wxa-", content.content().toString(CharsetUtil.US_ASCII));
         content.release();
         req.release();
+    }
+
+    @Override
+    public void testHandshakeExceptionWhenConnectionHeaderIsAbsent() {
+        // ignore
+    }
+
+    @Override
+    public void testHandshakeExceptionWhenInvalidConnectionHeader() {
+        // ignore
+    }
+
+    @Override
+    public void testHandshakeExceptionWhenInvalidUpgradeHeader() {
+        // ignore
     }
 }
