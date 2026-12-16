@@ -85,10 +85,21 @@ public class HttpRequestDecoder extends HttpObjectDecoder {
      * Creates a new instance with the default
      * {@code maxInitialLineLength (4096)}, {@code maxHeaderSize (8192)}, and
      * {@code maxChunkSize (8192)}, overriding the process-wide
-     * {@value HttpObjectDecoder#PROP_DEFAULT_STRICT_LINE_PARSING} setting for this decoder.
+     * {@value HttpObjectDecoder#PROP_RFC9112_TRANSFER_ENCODING} setting for this decoder.
      */
-    HttpRequestDecoder(boolean strictLineParsing) {
-        super(strictLineParsing, 4096, 8192, 8192, true, true, 128);
+    HttpRequestDecoder(boolean useRfc9112TransferEncoding) {
+        super(useRfc9112TransferEncoding, 4096, 8192, 8192, true, true, 128);
+    }
+
+    /**
+     * Creates a new instance with the default
+     * {@code maxInitialLineLength (4096)}, {@code maxHeaderSize (8192)}, and
+     * {@code maxChunkSize (8192)}, overriding the process-wide
+     * {@value HttpObjectDecoder#PROP_RFC9112_TRANSFER_ENCODING} and
+     * {@value HttpObjectDecoder#PROP_DEFAULT_STRICT_LINE_PARSING} settings for this decoder.
+     */
+    HttpRequestDecoder(boolean useRfc9112TransferEncoding, boolean strictLineParsing) {
+        super(useRfc9112TransferEncoding, strictLineParsing, 4096, 8192, 8192, true, true, 128);
     }
 
     @Override
